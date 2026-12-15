@@ -16,7 +16,7 @@
     "build:win": "node scripts/build-win.js"
   },
   "orbx": {
-    "electron": "44.7.0",
-    "electronDrm": "44.5.1+wvcus"
+    "electron": "44.12.2",
+    "electronDrm": "44.11.6+wvcus"
   }
 }
