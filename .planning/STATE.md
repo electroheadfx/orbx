@@ -101,6 +101,8 @@ None yet.
 | 261025-i7r | Stabiliser l'essai CI macOS de la pochette d'un hôte public : attendre le mandataire local après setProxy avant les vérifications. | 2026-10-25 | f3b971d | [261025-i7r-stabiliser-l-essai-ci-macos-pochette-d-u](./quick/261025-i7r-stabiliser-l-essai-ci-macos-pochette-d-u/) |
 | 17 | Corriger l'essai de l'icône Lucide : ignorer l'espace entre les tracés du SVG dans l'en-tête. | 2026-10-25 | d3ecd38 | — |
 | 18 | Corriger les pastilles d'Espace (13 px) et aligner les essais UI sur l'accueil et le dépôt. | 2026-10-25 | 89eac41 | — |
+| 261215-fza | Mettre à jour Electron vers 44.12.2 et castlabs vers 44.11.6+wvcus (Chromium 152.0.7977.169), sans toucher à la version 0.15.6 ni publier. | 2026-12-15 | 5d4e5f880e23aa9a482cecb54d927ccc3ef3c726 | [261215-fza-mettre-jour-electron-pour-rattraper-le-retard-de-s-curit-chr](./quick/261215-fza-mettre-jour-electron-pour-rattraper-le-retard-de-s-curit-chr/) |
+| 261215-fzb | Déplacer un dossier (avec tout son contenu) d’un Espace à un autre par glisser sur la pastille ou l’entrée « Déplacer vers ». | 2026-12-15 | 81f910592fd80f9a790895a915b2171f0d97f571 | [261215-fzb-pouvoir-d-placer-un-dossier-avec-tout-son-contenu-d-un-espac](./quick/261215-fzb-pouvoir-d-placer-un-dossier-avec-tout-son-contenu-d-un-espac/) |
 
 ## Deferred Items
 

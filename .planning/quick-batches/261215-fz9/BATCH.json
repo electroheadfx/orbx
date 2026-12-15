@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "batch_id": "261215-fz9",
+  "created_at": "2026-12-15T10:30:18.685Z",
+  "options": {},
+  "base_revision": "d8ea8c0b72fbb9cf4a4c510166c6bbe297b961e4",
+  "items": [
+    {
+      "quick_id": "261215-fza",
+      "client_id": null,
+      "description": "Mettre à jour Electron pour rattraper le retard de sécurité Chromium d’Orbx : passer orbx.electron de 44.7.0 à 44.12.2 (Chromium 152.0.7977.130 → 152.0.7977.169 + backports de sécurité ANGLE/V8/Skia/Dawn/libvpx) et orbx.electronDrm de 44.5.1+wvcus à 44.11.6+wvcus (dernière release castlabs 44.x, publiée le 3 déc. 2026) dans package.json uniquement ; vérifier que castlabs v44.11.6+wvcus embarque bien Chromium 152.0.7977.169 (sinon prendre la 44.x+wvcus la plus récente qui le fait, sans changer de branche majeure) ; ne pas toucher à la version d’Orbx (0.15.6), au code fonctionnel, ni publier de release (la release 0.15.7 signée/notariée passera ensuite par le skill orbx-release) ; vérifier les deux moteurs (`node scripts/dev.js --selftest` et `ORBX_DRM=1 node scripts/dev.js --selftest`, contrôle de `process.versions.chrome`) et lancer les essais du projet (`node --test tests/*.test.js`, selftest, `node scripts/test-ext.js`, `npm run test:ui` si la session le permet) ; contexte : Orbx 0.15.6 embarque Electron 44.7.0, dont Chromium 152.0.7977.130 est antérieur aux correctifs 152.0.7977.167/.169 visés par l’avis CERT-FR CERTFR-2026-AVI-1329 (dont CVE-2026-110159, PoC public) ; branche Electron 44 supportée jusqu’en mars 2027, aucune migration d’API attendue ; projet sans Vitest (l’instruction « vitest run » est obsolète, cf. skill orbx-release) : utiliser node:test, jamais de mode watch ; si un essai casse à cause du changement de moteur, arrêter et signaler sans adapter le code.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "package.json"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "5d4e5f880e23aa9a482cecb54d927ccc3ef3c726",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261215-fzb",
+      "client_id": null,
+      "description": "Pouvoir déplacer un dossier (avec tout son contenu) d’un Espace à un autre dans Orbx : par glisser de l’en-tête du dossier sur la pastille d’un autre Espace, et par une entrée « Déplacer vers » dans le menu contextuel du dossier ; état actuel : seul le déplacement inter-Espace d’onglets existe (`moveToSpace`/`moveManyToSpace`, src/main/window.js:1972 et 2134, appelés par la barre latérale shell.js ~1871), `dropTarget` dans src/renderer/shell.js refuse un dossier sur une pastille (`drag.folder || dot.dataset.space === S.space.id`), et `folderMenuTemplate` (src/main/window.js:4552) n’a pas d’entrée « Déplacer vers » ; comportement attendu : le dossier garde nom, icône, état ouvert/replié et tous ses enfants (onglets et sous-dossiers), arrive à la fin de `pinned` de l’Espace cible et disparaît de la source, jamais dans Aujourd’hui ni dans les Favoris ; mêmes règles que pour un onglet lors d’un changement d’Espace (`OrbxWindow.forget` par onglet descendant, `destroyView` si le profileId diffère, nettoyage activeBySpace/vue scindée/lecteur, `layout()` sur toutes les fenêtres partageant les données, toast « Dossier déplacé vers {space} — clique pour y aller » dont le clic mène à l’Espace cible sans tenter d’« activer » l’id du dossier) ; ⌘Z annule en une action via `recordPlaces` (vérifier que `restorePlaces` gère déjà le nœud dossier et le changement d’Espace) ; menu du dossier : « Déplacer vers » avec la liste des autres Espaces sur le modèle de `tabsMenuTemplate`/`tabsMenu`, visible seulement en fenêtre partagée avec plusieurs Espaces, sans toucher aux autres entrées (« Transformer en dossier »/« Transformer en Espace », etc.) ; multi-sélection hors périmètre (`checkIds` reste limité aux onglets) ; garde-fous incognito/fenêtre vierge/non partagé conservés ; attention : `moveToSpace` est écrite pour un onglet (`forget(id)`, `data.tabs[id].homeUrl`, `movedToast` qui active l’id) — adapter proprement le cas `node.type === 'folder'` en parcourant les onglets enfants (`walk`) sans régresser le cas onglet ni `moveManyToSpace` ; ajouter les clés de locales nécessaires dans src/shared/locales.js (français en référence + anglais, ex. `toast.folderMoved` ; réutiliser `tabs.moveTo` et `undo.moveToSpace` si possible) ; compléter les tests dans `tests/laterale.js` (déplacements inter-Espace existants vers les lignes 462-467 : dossier déplacé avec ses enfants, ordre dans `pinned` cible, source vidée, ⌘Z, changement de profil avec vues détruites, refus vers Aujourd’hui/Favoris) et `tests/barre.js` si les libellés/undo y sont couverts.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src/main/window.js",
+        "src/shared/locales.js",
+        "src/renderer/shell.js",
+        "tests/laterale.js",
+        "tests/barre.js",
+        "tests/ui/23-barre-espaces.js"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "81f910592fd80f9a790895a915b2171f0d97f571",
+      "failure_reason": null
+    }
+  ]
+}
