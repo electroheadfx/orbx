@@ -1766,9 +1766,9 @@ function spaceTarget(e) {
 // Calcule la destination sous le pointeur : liste, position et repère visuel.
 function dropTarget(e) {
   if (drag.space) return spaceTarget(e);
-  // Onglet au-dessus de la pastille d'un autre Espace : il y sera déplacé.
+  // Onglet ou dossier au-dessus de la pastille d'un autre Espace : il y sera déplacé.
   const dot = e.target.closest('#spaces [data-space]');
-  if (dot) return drag.folder || dot.dataset.space === S.space.id ? null : { toSpace: dot.dataset.space, into: dot, g: null };
+  if (dot) return dot.dataset.space === S.space.id ? null : { toSpace: dot.dataset.space, into: dot, g: null };
   const fav = e.target.closest('#fav');
   if (fav) return gridTarget(e, fav);
   if (!e.target.closest('#scroll')) return null;
