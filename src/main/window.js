@@ -1973,16 +1973,29 @@ class OrbxWindow {
     const loc = this.locate(id);
     const target = this.data.spaces.find((s) => s.id === spaceId);
     if (!loc || !target || loc.space === target) return;
-    const wasActive = this.activeId === id;
-    const next = wasActive ? this.nextActiveAfter(id, this.space) : null;
+    // Un dossier n'existe que dans les épinglés : jamais dans Aujourd'hui ni en favoris.
+    const isFolder = loc.node.type === 'folder';
+    if (isFolder && loc.list !== 'pinned') return;
+    // Un dossier emporte tous ses descendants, onglets des sous-dossiers compris.
+    const ids = isFolder ? [...walk([loc.node])] : [id];
+    const wasActive = isFolder ? loc.space === this.space && !!this.activeId && ids.includes(this.activeId) : this.activeId === id;
+    const next = wasActive && !isFolder ? this.nextActiveAfter(id, this.space) : null;
     const before = this.places([id]);
-    OrbxWindow.forget(id, this.data);
+    for (const tid of ids) OrbxWindow.forget(tid, this.data);
     // Changer de profil change de cookies : la page sera rechargée.
-    if (loc.space && loc.space.profileId !== target.profileId) OrbxWindow.destroyView(id);
+    if (loc.space && loc.space.profileId !== target.profileId) for (const tid of ids) OrbxWindow.destroyView(tid);
     loc.arr.splice(loc.index, 1);
-    if (loc.list === 'pinned') target.pinned.push(loc.node);
+    if (isFolder) target.pinned.push(loc.node);
+    else if (loc.list === 'pinned') target.pinned.push(loc.node);
     else { target.today.unshift(id); delete this.data.tabs[id].homeUrl; }
-    if (wasActive && next) this.activeBySpace[this.space.id] = next;
+    if (isFolder) {
+      if (wasActive) {
+        // L'onglet le plus récent restant remplace le descendant qui était affiché ;
+        // calculé après le retrait pour ne pas reprendre un autre onglet du dossier.
+        const rep = this.mostRecent(loc.space);
+        if (rep) this.activeBySpace[loc.space.id] = rep; else delete this.activeBySpace[loc.space.id];
+      }
+    } else if (wasActive && next) this.activeBySpace[this.space.id] = next;
     this.recordPlaces('undo.moveToSpace', before);
     for (const w of windows.values()) if (w.data === this.data) w.layout();
     this.changed();
@@ -1992,11 +2005,15 @@ class OrbxWindow {
   // « Tab moved! Click to go there. » d'Arc : l'onglet a quitté l'Espace affiché ; un clic sur
   // le message mène à lui, dans son nouvel Espace.
   movedToast(id, target, n = 1) {
-    if (target === this.space) return;
-    this.toast(t(n > 1 ? 'toast.tabsMoved' : 'toast.tabMoved', { space: target.name, n }), null, () => {
-      if (!this.data.spaces.includes(target) || !this.locate(id)) return;
+    if (!target || target === this.space) return;
+    const here = this.locate(id);
+    const isFolder = !!here && here.node.type === 'folder';
+    this.toast(t(isFolder ? 'toast.folderMoved' : (n > 1 ? 'toast.tabsMoved' : 'toast.tabMoved'), { space: target.name, n }), null, () => {
+      // Toast périmé après ⌘Z : l'objet n'est plus dans l'Espace visé, on ne bouge plus.
+      const now = this.locate(id);
+      if (!this.data.spaces.includes(target) || !now || now.space !== target) return;
       this.switchSpace(target.id);
-      this.activate(id);
+      if (now.node.type !== 'folder') this.activate(id);
     });
   }
 
@@ -2286,13 +2303,23 @@ class OrbxWindow {
       }
       const node = p.node.type === 'folder' ? p.node : { type: 'tab', id: p.id };
       arr.splice(clamp(p.index, 0, arr.length), 0, p.list === 'pinned' ? node : p.id);
-      if (p.node.type === 'folder') continue;
+      const was = from.get(p.id);
+      if (p.node.type === 'folder') {
+        // Un dossier revenu d'un autre Espace nettoie ses descendants comme au
+        // déplacement ; un autre profil les recharge avec ses propres cookies.
+        if (was !== undefined && was !== space) {
+          for (const tid of walk(p.node.children)) {
+            OrbxWindow.forget(tid, d);
+            if (was && space && was.profileId !== space.profileId) OrbxWindow.destroyView(tid);
+          }
+        }
+        continue;
+      }
       const tab = d.tabs[p.id];
       if (p.homeUrl) tab.homeUrl = p.homeUrl; else delete tab.homeUrl;
       if (p.customTitle) tab.customTitle = p.customTitle; else delete tab.customTitle;
       // Changement d'Espace : l'onglet n'est plus « actif » là d'où il vient, et
       // un autre profil veut une page rechargée avec ses propres cookies.
-      const was = from.get(p.id);
       if (was !== undefined && was !== space) {
         OrbxWindow.forget(p.id, d);
         if (was && space && was.profileId !== space.profileId) OrbxWindow.destroyView(p.id);
@@ -4553,6 +4580,7 @@ class OrbxWindow {
     const f = findNode(this.space.pinned, id);
     if (!f || f.node.type !== 'folder') return [];
     const any = !walk(f.node.children).next().done;
+    const others = this.data.spaces.filter((s) => s !== this.space);
     return [
       { label: t('tabs.renameFolder'), click: () => this.askRename(id) },
       { label: t('tabs.changeIcon'), click: () => this.openIcons('folder', id) },
@@ -4565,6 +4593,8 @@ class OrbxWindow {
       { label: t('tabs.pasteUrlTab'), enabled: !!pasteable, click: () => this.pasteInFolder(id) },
       { label: t(f.node.open !== false ? 'tabs.closeFolder' : 'tabs.openFolder'), click: () => this.toggleFolder(id) },
       { label: t('tabs.folderToSpace'), visible: this.shared, click: () => this.turnFolderIntoSpace(id) },
+      // Comme pour un onglet : les autres Espaces, en fenêtre partagée seulement.
+      { label: t('tabs.moveTo'), visible: this.shared && others.length > 0, submenu: others.map((s) => ({ label: spaceLabel(s, this.data, this.space.profileId), click: () => this.moveToSpace(id, s.id) })) },
       { type: 'separator' },
       { label: t('tabs.deleteFolder'), click: () => this.deleteFolder(id) },
     ];
