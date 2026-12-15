@@ -172,6 +172,7 @@ module.exports = async function barreTests(ctx) {
     ['undo.unpinMany', () => w.pinMany([d1, c1, e1])],
     ['undo.archive', () => w.handle('close', d1)],
     ['undo.archiveMany', () => w.handle('close', { ids: [c1, e1] })],
+    ['undo.moveToSpace', () => w.moveToSpace(dossier, other.id)],
     // Dossier sans onglet : supprimé sans question (garni, il archive son contenu : tests/finitions.js).
     ['undo.deleteFolder', () => { w.deleteFolder(dossier); }],
   ];

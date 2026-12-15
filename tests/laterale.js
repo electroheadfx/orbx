@@ -73,7 +73,7 @@ module.exports = async function lateraleTests(ctx) {
   const clip0 = await clipboard.readText();
   const toasts = [];
   const toast0 = w.toast;
-  w.toast = (text) => { toasts.push(text); return toast0.call(w, text); };
+  w.toast = (text, ...rest) => { toasts.push(text); return toast0.call(w, text, ...rest); };
 
   await until(() => ui('typeof S === "object" && S !== null'), 'coque chargée');
   const home = w.spaceId;
@@ -272,13 +272,27 @@ module.exports = async function lateraleTests(ctx) {
     d.tabs[p1].url === base + '/p2' && d.tabs[B].url === dead('B') && toasts.includes(T('toast.tabsReset')));
   w.togglePin(B);
 
+  // Fenêtre privée ou un seul Espace : mêmes vues Proxy que tests/finitions2.js.
+  const noShared = new Proxy(w, { get: (o, k) => (k === 'shared' ? false : o[k]) });
+  const soloSpace = new Proxy(w, { get: (o, k) => (k === 'data' ? { ...o.data, spaces: [o.space] } : o[k]) });
+  const moveEntry = (list) => list.find((x) => x.label === T('tabs.moveTo'));
+  const hiddenMoveMenu = (id) => {
+    const a = moveEntry(noShared.folderMenuTemplate(id));
+    const b = moveEntry(soloSpace.folderMenuTemplate(id));
+    return !!a && a.visible === false && !!b && b.visible === false;
+  };
+
   // --- Menu d'un dossier ------------------------------------------------------
   w.move({ id: C, to: 'folder', folderId: folder.id, index: 1 });
   w.move({ id: D, to: 'folder', folderId: inner.id, index: 0 });
   d.tabs[D].customTitle = 'Mon D';
   tpl = w.folderMenuTemplate(folder.id);
-  check('menu d’un dossier : renommer, dupliquer, copier tous les liens (aussi en Markdown), sous-dossier, coller l’adresse, replier, supprimer',
-    labels(tpl).join('|') === ['tabs.renameFolder', 'tabs.changeIcon', 'tabs.duplicateFolder', 'tabs.copyAllLinks', 'tabs.copyAllLinksMarkdown', 'tabs.newNestedFolder', 'tabs.pasteUrlTab', 'tabs.closeFolder', 'tabs.folderToSpace', 'tabs.deleteFolder'].map((k) => T(k)).join('|'), labels(tpl).join('|'));
+  check('menu d’un dossier : renommer, dupliquer, copier tous les liens (aussi en Markdown), sous-dossier, coller l’adresse, replier, déplacer, supprimer',
+    labels(tpl).join('|') === ['tabs.renameFolder', 'tabs.changeIcon', 'tabs.duplicateFolder', 'tabs.copyAllLinks', 'tabs.copyAllLinksMarkdown', 'tabs.newNestedFolder', 'tabs.pasteUrlTab', 'tabs.closeFolder', 'tabs.folderToSpace', 'tabs.moveTo', 'tabs.deleteFolder'].map((k) => T(k)).join('|'), labels(tpl).join('|'));
+  const fMove0 = pick(tpl, 'tabs.moveTo').submenu;
+  check('menu d’un dossier : « Déplacer vers » propose les autres Espaces, pas celui affiché',
+    fMove0.some((x) => x.label === `${other.icon} ${other.name}`) && !fMove0.some((x) => x.label === `${space.icon} ${space.name}`), fMove0.map((x) => x.label).join('|'));
+  check('menu d’un dossier : « Déplacer vers » masqué en fenêtre privée ou avec un seul Espace', hiddenMoveMenu(folder.id));
   pick(tpl, 'tabs.copyAllLinks').click();
   await until(async () => (await clipboard.readText()) === `${dead('D')}\n${dead('C')}`, 'liens du dossier');
   check('dossier : « Copier tous les liens », sous-dossiers compris, un par ligne', true);
@@ -466,6 +480,101 @@ module.exports = async function lateraleTests(ctx) {
   w.handle('moveToSpace', { id: C, spaceId: 'inconnu' });
   w.handle('moveToSpace', 'n’importe quoi');
   check('… Espace inconnu ou message mal formé : rien ne bouge', space.today.includes(C));
+
+  // --- Dossier déplacé vers un autre Espace --------------------------------------
+  wipe();
+  w.switchSpace(space.id);
+  {
+    const [x1, x2, x3, stay] = make('XYZW', space);
+    const mob = { type: 'folder', id: 'lat-dossier-move', name: 'Déplaçable', icon: '🚀', open: false, children: [] };
+    const sub = { type: 'folder', id: 'lat-sous-move', name: 'Sous', open: true, children: [] };
+    mob.children.push(sub);
+    space.pinned.push(mob);
+    w.move({ id: x1, to: 'folder', folderId: mob.id });
+    w.move({ id: x2, to: 'folder', folderId: sub.id });
+    w.move({ id: x3, to: 'folder', folderId: sub.id });
+    const f1 = x1, f2 = x2;
+    w.undoStack.length = 0;
+    w.redoStack.length = 0;
+    const shapeAvant = tree([mob]);
+    const idx0 = space.pinned.indexOf(mob);
+    toasts.length = 0;
+    const fMove = pick(w.folderMenuTemplate(mob.id), 'tabs.moveTo').submenu;
+    check('dossier : « Déplacer vers » propose l’Espace cible, pas celui affiché',
+      fMove.some((x) => x.label === `${other.icon} ${other.name}`) && !fMove.some((x) => x.label === `${space.icon} ${space.name}`), fMove.map((x) => x.label).join('|'));
+    check('dossier : « Déplacer vers » masqué en fenêtre privée ou avec un seul Espace', hiddenMoveMenu(mob.id));
+    fMove.find((x) => x.label === `${other.icon} ${other.name}`).click();
+    check('dossier déplacé vers un autre Espace : en fin d’épinglés de la cible, il garde nom, icône, état et enfants, et quitte la source',
+      other.pinned[other.pinned.length - 1] === mob && !space.pinned.includes(mob) && tree(other.pinned) === shapeAvant
+      && mob.icon === '🚀' && mob.open === false && sub.open === true
+      && [f1, f2, x3].every((id) => !!d.tabs[id]) && d.tabs[f1].homeUrl === dead('X') && d.tabs[f2].homeUrl === dead('Y') && d.tabs[x3].homeUrl === dead('Z')
+      && w.pendingLabel('undo') === 'undo.moveToSpace' && w.spaceId === space.id);
+    check('dossier déplacé : un toast nomme l’Espace cible', toasts.length === 1 && toasts[0] === T('toast.folderMoved', { space: other.name }), toasts.join('|'));
+    const act0 = w.activate;
+    const activated = [];
+    w.activate = (id) => { activated.push(id); };
+    w.toastClick();
+    w.activate = act0;
+    check('clic sur le toast : mène à l’Espace cible sans activer l’id du dossier', w.spaceId === other.id && !activated.includes(mob.id));
+    w.switchSpace(space.id);
+    check('… retour dans l’Espace source', w.spaceId === space.id);
+    w.replay('undo');
+    check('⌘Z ramène le dossier à son rang d’origine dans l’Espace source',
+      space.pinned[idx0] === mob && !other.pinned.includes(mob) && w.spaceId === space.id);
+    w.replay('redo');
+    check('⇧⌘Z le redéplace en fin de l’Espace cible', other.pinned[other.pinned.length - 1] === mob && !space.pinned.includes(mob));
+    w.replay('undo');
+    check('⌘Z le remet encore dans l’Espace source', space.pinned[idx0] === mob && !other.pinned.includes(mob) && w.spaceId === space.id);
+    toasts.length = 0;
+    w.handle('moveToSpace', { id: mob.id, spaceId: other.id });
+    check('dossier glissé sur la pastille (handle) : même déplacement et même toast',
+      other.pinned[other.pinned.length - 1] === mob && toasts.length === 1 && toasts[0] === T('toast.folderMoved', { space: other.name }), toasts.join('|'));
+    w.replay('undo');
+    w.toastClick();
+    check('toast périmé après ⌘Z : le clic ne change plus d’Espace',
+      w.spaceId === space.id && space.pinned.includes(mob) && !other.pinned.includes(mob));
+    w.activate(stay);
+    w.activate(f1);
+    w.splitWith(stay, f1, true);
+    check('dossier : avant déplacement, f1 est actif et partage une vue scindée', w.activeId === f1 && !!w.groupOf(f1));
+    w.handle('moveToSpace', { id: mob.id, spaceId: other.id });
+    check('déplacement d’un dossier : le descendant actif est remplacé par l’onglet le plus récent restant, la vue scindée est nettoyée',
+      w.activeId === stay && !w.groupOf(f1) && !(space.splits || []).some((g) => g.includes(f1)));
+    w.replay('undo');
+    check('⌘Z ramène le dossier dans l’Espace source, la fenêtre y reste', space.pinned.includes(mob) && w.spaceId === space.id);
+    const prof0 = other.profileId;
+    const pro = { id: 'lat-move-pro', name: 'Bureau' };
+    d.profiles.push(pro);
+    d.favs[pro.id] = [];
+    other.profileId = pro.id;
+    w.activate(f1);
+    w.activate(f2);
+    check('dossier : deux descendants ont une vue vivante avant le changement de profil', win.live.has(f1) && win.live.has(f2));
+    w.handle('moveToSpace', { id: mob.id, spaceId: other.id });
+    check('déplacement vers un autre profil : vues des descendants détruites, onglets et arbre intacts',
+      !win.live.has(f1) && !win.live.has(f2) && !!d.tabs[f1] && !!d.tabs[f2] && tree(other.pinned) === shapeAvant);
+    w.replay('undo');
+    w.replay('redo');
+    check('… ⌘Z et ⇧⌘Z rejouent le déplacement du dossier', other.pinned[other.pinned.length - 1] === mob && !space.pinned.includes(mob));
+    other.profileId = prof0;
+    const proIdx = d.profiles.indexOf(pro);
+    if (proIdx >= 0) d.profiles.splice(proIdx, 1);
+    delete d.favs[pro.id];
+    w.replay('undo');
+    w.switchSpace(space.id);
+    check('… le dossier revient dans l’Espace source avant les refus', w.spaceId === space.id && space.pinned.includes(mob) && !other.pinned.includes(mob));
+    w.handle('moveToSpace', { id: mob.id, spaceId: space.id });
+    w.handle('moveToSpace', { id: mob.id, spaceId: 'inconnu' });
+    w.handle('moveToSpace', 'n’importe quoi');
+    w.handle('move', { id: mob.id, to: 'today' });
+    w.handle('move', { id: mob.id, to: 'favorites' });
+    check('refus : même Espace, Espace inconnu, message mal formé, Aujourd’hui ou favoris : le dossier reste épinglé',
+      space.pinned.includes(mob) && !space.today.includes(mob.id) && !w.favorites.includes(mob.id));
+    check('checkIds reste limité aux onglets : l’id d’un dossier est écarté', w.checkIds([mob.id, f1]).join() === [f1].join());
+    wipe();
+    w.switchSpace(space.id);
+    toasts.length = 0;
+  }
 
   // --- Largeur de la barre ------------------------------------------------------
   w.setSidebarWidth(330);
